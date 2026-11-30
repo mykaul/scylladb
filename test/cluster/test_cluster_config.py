@@ -123,11 +123,14 @@ async def test_auto_scrub_period_reaches_existing_and_new_tables(manager: Scylla
     log = await manager.server_open_log(server.server_id)
 
     await cql.run_async("CREATE KEYSPACE ks_scrub WITH replication = {'class': 'NetworkTopologyStrategy', 'replication_factor': 1}")
+    mark = await log.mark()
     await cql.run_async("CREATE TABLE ks_scrub.before (pk int PRIMARY KEY)")
+    await log.wait_for("Automatic scrub period for ks_scrub.before set to 86400s", from_mark=mark)
 
     mark = await log.mark()
-    await cql.run_async("ALTER CLUSTER WITH auto_scrub_period_seconds = 86400")
-    await log.wait_for("Automatic scrub period for ks_scrub.before set to 86400s", from_mark=mark)
+    # Not the 86400 default: the table already has that period, so setting it would log nothing.
+    await cql.run_async("ALTER CLUSTER WITH auto_scrub_period_seconds = 172800")
+    await log.wait_for("Automatic scrub period for ks_scrub.before set to 172800s", from_mark=mark)
 
     # A table created after the value was already stored still receives it: CREATE TABLE
     # writes system_schema.scylla_tables, which is itself a cluster-config table, so the
@@ -135,7 +138,7 @@ async def test_auto_scrub_period_reaches_existing_and_new_tables(manager: Scylla
     # value to compare against.
     mark = await log.mark()
     await cql.run_async("CREATE TABLE ks_scrub.after (pk int PRIMARY KEY)")
-    await log.wait_for("Automatic scrub period for ks_scrub.after set to 86400s", from_mark=mark)
+    await log.wait_for("Automatic scrub period for ks_scrub.after set to 172800s", from_mark=mark)
 
 
 @pytest.mark.asyncio
